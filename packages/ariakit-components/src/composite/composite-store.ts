@@ -61,6 +61,30 @@ function findLastEnabledItem(items: CompositeStoreItem[]) {
   return undefined;
 }
 
+/**
+ * Resolves the single ordered item list that keyboard interactions should
+ * traverse.
+ *
+ * `items` is the complete logical collection (controlled items plus every
+ * registration), while `renderedItems` is the DOM-sorted view that is currently
+ * rendered. In a normal list both contain the same items and the DOM-sorted
+ * `renderedItems` preserves visual order after keyed reordering. In a
+ * virtualized list `renderedItems` only contains the mounted window (for
+ * example, 30 of 800 options), so interaction layers use `items` to keep
+ * Home/End, arrows and typeahead aligned with the full dataset. The store
+ * navigation methods keep defaulting to `renderedItems`; callers that own the
+ * keyboard event pass this list explicitly.
+ */
+export function getCompositeNavigationItems<T extends CompositeStoreItem>(
+  state: Pick<CompositeStoreState<T>, "items" | "renderedItems">,
+): T[] {
+  const { items, renderedItems } = state;
+  if (renderedItems.length > 0 && renderedItems.length >= items.length) {
+    return renderedItems;
+  }
+  return items;
+}
+
 function getEnabledItems(items: CompositeStoreItem[], excludeId?: string) {
   return items.filter((item) => {
     if (excludeId) {
@@ -564,8 +588,14 @@ export function createCompositeStore<
       composite.setState("moves", (moves) => moves + 1);
     },
 
-    first: () => findFirstEnabledItem(composite.getState().renderedItems)?.id,
-    last: () => findLastEnabledItem(composite.getState().renderedItems)?.id,
+    first: (options?: Pick<NextOptions, "renderedItems">) =>
+      findFirstEnabledItem(
+        options?.renderedItems ?? composite.getState().renderedItems,
+      )?.id,
+    last: (options?: Pick<NextOptions, "renderedItems">) =>
+      findLastEnabledItem(
+        options?.renderedItems ?? composite.getState().renderedItems,
+      )?.id,
 
     next: (options) => getNextIdFromOptions("next", options),
     previous: (options) => getNextIdFromOptions("previous", options),
@@ -902,11 +932,15 @@ export interface CompositeStoreFunctions<
   /**
    * Returns the id of the first enabled item.
    */
-  first: () => string | null | undefined;
+  first: (
+    options?: Pick<NextOptions, "renderedItems">,
+  ) => string | null | undefined;
   /**
    * Returns the id of the last enabled item.
    */
-  last: () => string | null | undefined;
+  last: (
+    options?: Pick<NextOptions, "renderedItems">,
+  ) => string | null | undefined;
 }
 
 export interface CompositeStoreOptions<

@@ -45,6 +45,7 @@ import {
 import type { CompositeStore, CompositeStoreItem } from "./composite-store.ts";
 import {
   findFirstEnabledItem,
+  getCompositeNavigationItems,
   getEnabledItem,
   groupItemsByRows,
   isItem,
@@ -555,15 +556,18 @@ export const useComposite = createHook<TagName, CompositeOptions>(
       if (event.defaultPrevented) return;
       if (!store) return;
       if (!isSelfTarget(event)) return;
-      const { orientation, items, renderedItems, activeId, rtl } =
-        store.getState();
+      const state = store.getState();
+      const { orientation, renderedItems, activeId, rtl } = state;
+      // One navigation caliber for every key path: the full logical set in
+      // virtualized lists, otherwise the DOM-sorted rendered view. The item key
+      // handler and typeahead resolve the same list.
+      const navigationItems = getCompositeNavigationItems(state);
       const activeItem = getEnabledItem(store, activeId);
       if (activeItem?.element?.isConnected) return;
       const elementlessActiveItem = activeItem && activeId != null;
-      const movementItems = elementlessActiveItem ? items : renderedItems;
       const isVertical = orientation !== "horizontal";
       const isHorizontal = orientation !== "vertical";
-      const grid = isGrid(movementItems);
+      const grid = isGrid(renderedItems);
       // If the event is coming from a text field and no item is selected,
       // horizontal keys should perform their default action on the text field
       // instead of moving focus to an item.
@@ -573,43 +577,48 @@ export const useComposite = createHook<TagName, CompositeOptions>(
         event.key === "Home" ||
         event.key === "End";
       if (isHorizontalKey && isTextField(event.currentTarget)) return;
+      const movementOptions = { activeId, renderedItems: navigationItems };
       const up = () => {
         if (elementlessActiveItem) {
-          return store.up({ activeId, renderedItems: movementItems });
+          return store.up(movementOptions);
         }
         if (grid) {
           const item = findFirstEnabledItemInTheLastRow(renderedItems);
           return item?.id;
         }
-        return store?.last();
+        return store.last({ renderedItems: navigationItems });
       };
       const right = () => {
         if (elementlessActiveItem) {
-          return store.next({ activeId, renderedItems: movementItems });
+          return store.next(movementOptions);
         }
-        return rtl ? store.last() : store.first();
+        return rtl
+          ? store.last({ renderedItems: navigationItems })
+          : store.first({ renderedItems: navigationItems });
       };
       const down = () => {
         if (elementlessActiveItem) {
-          return store.down({ activeId, renderedItems: movementItems });
+          return store.down(movementOptions);
         }
-        return store.first();
+        return store.first({ renderedItems: navigationItems });
       };
       const left = () => {
         if (elementlessActiveItem) {
-          return store.previous({ activeId, renderedItems: movementItems });
+          return store.previous(movementOptions);
         }
-        return rtl ? store.first() : store.last();
+        return rtl
+          ? store.first({ renderedItems: navigationItems })
+          : store.last({ renderedItems: navigationItems });
       };
       const keyMap = {
         ArrowUp: (grid || isVertical) && up,
         ArrowRight: (grid || isHorizontal) && right,
         ArrowDown: (grid || isVertical) && down,
         ArrowLeft: (grid || isHorizontal) && left,
-        Home: store.first,
-        End: store.last,
-        PageUp: store.first,
-        PageDown: store.last,
+        Home: () => store.first({ renderedItems: navigationItems }),
+        End: () => store.last({ renderedItems: navigationItems }),
+        PageUp: () => store.first({ renderedItems: navigationItems }),
+        PageDown: () => store.last({ renderedItems: navigationItems }),
       };
       const action = keyMap[event.key as keyof typeof keyMap];
       if (action) {

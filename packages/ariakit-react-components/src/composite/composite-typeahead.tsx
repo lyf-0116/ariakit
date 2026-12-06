@@ -15,7 +15,7 @@ import {
 import type { ElementType, KeyboardEvent } from "react";
 import { useCompositeScopedContext } from "./composite-context.tsx";
 import type { CompositeStore, CompositeStoreItem } from "./composite-store.ts";
-import { flipItems } from "./utils.ts";
+import { flipItems, getCompositeNavigationItems } from "./utils.ts";
 
 const TagName = "div" satisfies ElementType;
 type TagName = typeof TagName;
@@ -157,12 +157,14 @@ export const useCompositeTypeahead = createHook<
     if (!isValidTypeaheadEvent(event, typeaheadState)) {
       return clearChars(typeaheadState);
     }
-    const { renderedItems, items, activeId } = store.getState();
-    // We typically want to use the rendered items, as they're already sorted.
-    // However, the composite list might be unmounted or virtualized, in which
-    // case we'll use the original items.
+    const { activeId } = store.getState();
+    // Navigate/typeahead over the single canonical list: the full logical set
+    // for virtualized lists, or the DOM-sorted rendered items when everything
+    // is mounted. Picking whichever of `items`/`renderedItems` is larger made
+    // keyboard behavior depend on the mount window and diverge from arrow/Home
+    // navigation.
     let enabledItems = getEnabledItems(
-      items.length > renderedItems.length ? items : renderedItems,
+      getCompositeNavigationItems(store.getState()),
     );
     if (!isSelfTargetOrItem(event, enabledItems)) {
       return clearChars(typeaheadState);

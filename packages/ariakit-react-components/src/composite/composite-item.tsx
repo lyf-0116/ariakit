@@ -51,6 +51,7 @@ import {
 import type { CompositeStore, CompositeStoreState } from "./composite-store.ts";
 import {
   focusSilently,
+  getCompositeNavigationItems,
   getEnabledItem,
   isItem,
   markItemMounted,
@@ -267,7 +268,21 @@ export const useCompositeItem = createHook<TagName, CompositeItemOptions>(
           // https://github.com/ariakit/ariakit/issues/4129
           const item = store?.item(state.activeId);
           if (item?.disabled) return true;
-          if (!item?.element) return true;
+          if (!item) {
+            // The active id is no longer part of the collection (for example,
+            // its item was removed while active). Keep the fallback that makes
+            // the remaining items tabbable so Tab can recover into the widget.
+            return true;
+          }
+          if (!item.element) {
+            // The active item belongs to the logical set but is not mounted, as
+            // in a virtualized list whose DOM only holds the window. Keep the
+            // roving tabindex on the active target/owner instead of making
+            // every windowed item a tab stop (which would turn one Tab press
+            // into dozens of stops). The virtualizer reveals and mounts the
+            // active item after the move, restoring the normal roving tabindex.
+            return false;
+          }
           return state.activeId === id;
         },
       },
@@ -460,6 +475,10 @@ export const useCompositeItem = createHook<TagName, CompositeItemOptions>(
       if (!store) return;
       const { currentTarget } = event;
       const state = store.getState();
+      // Use the same canonical list as the container handler and typeahead: the
+      // full logical set for virtualized lists, the rendered view when every
+      // item is mounted.
+      const navigationItems = getCompositeNavigationItems(state);
       const item = store.item(id);
       const isGrid = !!item?.rowId;
       const isVertical = state.orientation !== "horizontal";
@@ -475,21 +494,29 @@ export const useCompositeItem = createHook<TagName, CompositeItemOptions>(
         return false;
       };
       const keyMap = {
-        ArrowUp: (isGrid || isVertical) && store.up,
-        ArrowRight: (isGrid || isHorizontal) && store.next,
-        ArrowDown: (isGrid || isVertical) && store.down,
-        ArrowLeft: (isGrid || isHorizontal) && store.previous,
+        ArrowUp:
+          (isGrid || isVertical) &&
+          (() => store.up({ renderedItems: navigationItems })),
+        ArrowRight:
+          (isGrid || isHorizontal) &&
+          (() => store.next({ renderedItems: navigationItems })),
+        ArrowDown:
+          (isGrid || isVertical) &&
+          (() => store.down({ renderedItems: navigationItems })),
+        ArrowLeft:
+          (isGrid || isHorizontal) &&
+          (() => store.previous({ renderedItems: navigationItems })),
         Home: () => {
           if (!canHomeEnd()) return;
           if (!isGrid || event.ctrlKey) {
-            return store?.first();
+            return store?.first({ renderedItems: navigationItems });
           }
           return store?.previous(-1);
         },
         End: () => {
           if (!canHomeEnd()) return;
           if (!isGrid || event.ctrlKey) {
-            return store?.last();
+            return store?.last({ renderedItems: navigationItems });
           }
           return store?.next(-1);
         },

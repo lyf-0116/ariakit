@@ -15,6 +15,7 @@ import type { CompositeStore, CompositeStoreState } from "./composite-store.ts";
 export const flipItems = Core.flipItems;
 export const findFirstEnabledItem = Core.findFirstEnabledItem;
 export const groupItemsByRows = Core.groupItemsByRows;
+export const getCompositeNavigationItems = Core.getCompositeNavigationItems;
 
 const unmountingItems = new WeakSet<Element>();
 
